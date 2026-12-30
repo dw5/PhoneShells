@@ -19,7 +19,7 @@ Each app downloads Debian 13 on first start and installs its shell from Debian's
 
 `.github/workflows/apks.yml` tests and builds both APKs on every push to `main`, and keeps them for 14 days as artifacts of the run. Pushing a tag that matches the version in `Cargo.toml`, such as `v1.0.0`, also publishes them as a release.
 
-Releases need the repository secrets `KEYSTORE_BASE64` (the keystore, base64-encoded; key alias `phoneshells`) and `KEYSTORE_PASSWORD`. Without them, other builds use a throwaway key, and Android won't install one such build over another.
+Each build is signed with a new key, so Android won't install one build over another: uninstall the old one first, which also deletes its Debian system.
 
 ## Known problems
 

@@ -67,33 +67,18 @@ jobs:
         run: aarch64-linux-gnu-gcc -shared -fPIC -Os -s -o assets/libplasma-panel-scale.so guest-tools/plasma-panel-scale.c
       - name: Build xbuild
         run: cargo install --path patches/xbuild/xbuild --target-dir "$RUNNER_TEMP/xbuild-target"
-      - name: Prepare the signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      - name: Make a signing key for this build
         run: |
-          key="$RUNNER_TEMP/release-key.jks"
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$key"
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo '::error::A release needs the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets.'; exit 1
-          else
-            echo '::warning::No signing secrets: using a throwaway key. These APKs cannot update other installs.'
-            KEYSTORE_PASSWORD=throwaway
-            keytool -genkeypair -keystore "$key" -alias phoneshells -keyalg RSA -keysize 2048 -validity 30 \
-              -dname CN=Throwaway -storepass "$KEYSTORE_PASSWORD"
-            echo THROWAWAY_KEY=1 >> "$GITHUB_ENV"
-          fi
           mkdir -p target/x/release/android/gradle/app
-          cp "$key" target/x/release/android/gradle/app/release-key.jks
+          keytool -genkeypair -keystore target/x/release/android/gradle/app/release-key.jks -alias phoneshells \
+            -keyalg RSA -keysize 4096 -validity 10000 -dname CN=PhoneShells -storepass one-off-build
       - name: Build the APK
         env:
           FLAVOR: ${{ matrix.flavor }}
-          SECRET_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: phoneshells
+          ANDROID_KEYSTORE_PASSWORD: one-off-build
+          ANDROID_KEY_PASSWORD: one-off-build
         run: |
-          if [ -n "${THROWAWAY_KEY:-}" ]; then SECRET_PASSWORD=throwaway; fi
-          export ANDROID_KEYSTORE_PASSWORD="$SECRET_PASSWORD" ANDROID_KEY_PASSWORD="$SECRET_PASSWORD"
           scripts/build-flavor.sh "$FLAVOR" --release
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
           sha256sum dist/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
