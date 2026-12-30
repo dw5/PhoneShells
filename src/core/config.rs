@@ -13,6 +13,10 @@ pub const FLAVOR_ID: &str = env!("FLAVOR_ID");
 /// Human-readable distro name, e.g. "Debian Trixie".
 pub const FLAVOR_DISTRO: &str = env!("FLAVOR_DISTRO");
 pub const ROOTFS_URL: &str = env!("FLAVOR_ROOTFS_URL");
+/// The phone shell this APK runs: `lomiri`, `phosh` or `plasma`.
+pub const FLAVOR_SHELL: &str = env!("FLAVOR_SHELL");
+/// The SHA-256 the rootfs archive must have, or empty to rely on the one published next to it.
+pub const ROOTFS_SHA256: &str = env!("FLAVOR_ROOTFS_SHA256");
 /// The single top-level directory inside the rootfs archive.
 pub const ROOTFS_DIR: &str = env!("FLAVOR_ROOTFS_DIR");
 
@@ -179,7 +183,57 @@ const DEBIAN_ONLY_PACKAGES: &[&str] = &[
     "debian-lomiri-default-settings",
 ];
 
+/// What every phone shell but Lomiri needs next to its own packages.
+const PHONE_SHELL_PACKAGES: &[&str] = &[
+    "dbus-user-session",
+    "firefox",
+    "pipewire",
+    "pipewire-pulse",
+    "pipewire-alsa",
+    "wireplumber",
+    "fonts-noto-core",
+    "hicolor-icon-theme",
+    "shared-mime-info",
+];
+
+const PHOSH_PACKAGES: &[&str] = &[
+    "phosh",
+    "phoc",
+    "squeekboard",
+    "phosh-mobile-settings",
+    "gnome-settings-daemon-common",
+    "gnome-console",
+    "gnome-text-editor",
+    "adwaita-icon-theme",
+    "librsvg2-common",
+];
+
+const PLASMA_PACKAGES: &[&str] = &[
+    "plasma-mobile",
+    "kwin-wayland",
+    "plasma-integration",
+    "kde-cli-tools",
+    "libkscreen-bin",
+    "maliit-keyboard",
+    // Qt 5, for the keyboard: without it maliit-keyboard aborts.
+    "qtwayland5",
+    "konsole",
+    "breeze-icon-theme",
+    "qt6-svg-plugins",
+    // The home screen shows a page of QML errors without this one.
+    "qml6-module-org-kde-kirigamiaddons-formcard",
+];
+
 fn desktop_packages() -> Vec<&'static str> {
+    packages_for(FLAVOR_SHELL)
+}
+
+fn packages_for(shell: &str) -> Vec<&'static str> {
+    match shell {
+        "phosh" => return [PHOSH_PACKAGES, PHONE_SHELL_PACKAGES].concat(),
+        "plasma" => return [PLASMA_PACKAGES, PHONE_SHELL_PACKAGES].concat(),
+        _ => {}
+    }
     let mut packages = DESKTOP_PACKAGES.to_vec();
     if FLAVOR_DISTRO.starts_with("Debian") {
         packages.extend(DEBIAN_ONLY_PACKAGES);
@@ -215,6 +269,9 @@ fn default_install() -> String {
 
 /// `{session_args}` is replaced with the arguments built from the `[session]` section.
 fn default_launch() -> String {
+    if FLAVOR_SHELL != "lomiri" {
+        return format!("{} {FLAVOR_SHELL} {{session_args}} 2>&1", crate::core::guest::PHONE_SHELL_SESSION_PATH);
+    }
     "/usr/local/bin/androlomiri-session {session_args} 2>&1".to_string()
 }
 
@@ -372,8 +429,28 @@ mod tests {
     }
 
     #[test]
+    fn each_shell_has_its_own_packages() {
+        assert!(packages_for("phosh").contains(&"phoc") && packages_for("phosh").contains(&"firefox"));
+        assert!(packages_for("plasma").contains(&"plasma-mobile"));
+        for shell in ["phosh", "plasma"] {
+            assert!(!packages_for(shell).iter().any(|package| package.contains("lomiri")));
+        }
+        assert!(packages_for("lomiri").contains(&"lomiri-desktop-session"));
+    }
+
+    #[test]
+    fn a_pinned_rootfs_checksum_is_a_sha256() {
+        assert!(ROOTFS_SHA256.is_empty() || crate::core::guest::parse_sha256(ROOTFS_SHA256).is_some());
+    }
+
+    #[test]
     fn default_commands_cover_the_desktop() {
         let config = CommandConfig::default();
+        if FLAVOR_SHELL != "lomiri" {
+            assert!(config.launch.contains(&format!("phone-shell-session {FLAVOR_SHELL} {{session_args}}")));
+            assert!(desktop_packages().iter().all(|p| config.install.contains(p) && config.check.contains(p)));
+            return;
+        }
         assert!(config.check.contains("lomiri-desktop-session"));
         assert!(config.check.contains("qtwayland5"));
         assert!(config.install.contains("lomiri-keyboard-english"));

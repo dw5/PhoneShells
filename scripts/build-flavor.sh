@@ -37,7 +37,9 @@ tweak-tool/build.sh
 profile=debug
 for arg in "$@"; do [ "$arg" = --release ] && profile=release; done
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-name=AndroLomiri-$version-${flavor^}
+file_name=$(value file_name)
+name=${file_name:-AndroLomiri}-$version
+[ -n "$file_name" ] || name=$name-${flavor^}
 [ "$profile" = release ] || name=$name-debug
 
 # xbuild copies sources and libraries into the Gradle project but never removes old ones, so a

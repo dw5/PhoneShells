@@ -1,0 +1,12 @@
+# Phosh on Debian Trixie
+id = "phosh"
+shell = "phosh"
+label = "Phosh"
+file_name = "Phosh"
+package = "io.github.dw5.phoneshells.phosh"
+distro = "Debian Trixie"
+apt_suite = "trixie"
+rootfs_url = "https://androlomiri.sollium.net/rootfs/debian-trixie-aarch64-pd-1.0.0.tar.xz"
+rootfs_sha256 = "ac35c8f71c5cf6f5aca6c5a4dd3a45a5e0e648950cc83efcf1629b77be149b7e"
+rootfs_dir = "debian-trixie-aarch64"
+icon_source = "assets/phosh-icon.png"

@@ -65,6 +65,8 @@ type StageOutput = Option<JoinHandle<()>>;
 const GUEST_MESA_ASSET: &str = "guest-mesa.tar.xz";
 /// See `patches/guest-shim`.
 const SHIM: &[u8] = include_bytes!("../../../assets/libandrolomiri-shim.so");
+/// Built from `guest-tools/plasma-panel-scale.c`.
+const PANEL_SCALE_LIB: &[u8] = include_bytes!("../../../assets/libplasma-panel-scale.so");
 const TWEAK_TOOL_ASSET: &str = "lomiri-tweak-tool.tar.xz";
 
 fn simulate_linux_sysdata_stage(options: &SetupOptions) -> StageOutput {
@@ -427,6 +429,9 @@ fn download_rootfs(dest: &Path, sender: &Sender<SetupMessage>) -> Result<(), Str
 
 /// The published SHA-256 of the rootfs archive (`<archive>.sha256`), if there is one.
 fn published_rootfs_sha256() -> Option<String> {
+    if !config::ROOTFS_SHA256.is_empty() {
+        return Some(config::ROOTFS_SHA256.to_string());
+    }
     let body = reqwest::blocking::get(format!("{ROOTFS_URL}.sha256"))
         .and_then(|it| it.error_for_status())
         .and_then(|it| it.text())
@@ -814,6 +819,28 @@ fn setup_lomiri_session(_: &SetupOptions) -> StageOutput {
     None
 }
 
+/// `phone-shell-session`, which the launch command of the Phosh and Plasma Mobile flavors runs.
+fn setup_phone_shell_session(_: &SetupOptions) -> StageOutput {
+    let fs_root = config::guest_root();
+    write_executable(
+        &fs_root.join(guest::PHONE_SHELL_SESSION_PATH.trim_start_matches('/')),
+        guest::PHONE_SHELL_SESSION,
+    );
+    if config::FLAVOR_SHELL == "plasma" {
+        let lib = fs_root.join("usr/local/lib/androlomiri/libplasma-panel-scale.so");
+        let _ = fs::create_dir_all(lib.parent().expect("the library has a parent"));
+        let _ = fs::remove_file(&lib); // A running session may still map the old file.
+        fs::write(&lib, PANEL_SCALE_LIB).expect("Failed to write libplasma-panel-scale.so");
+    }
+    write_executable(
+        &fs_root
+            .join(guest::SESSION_HOOKS_DIR.trim_start_matches('/'))
+            .join("no-sandbox-entries"),
+        guest::NO_SANDBOX_HOOK,
+    );
+    None
+}
+
 pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
     let (sender, receiver) = mpsc::channel();
     let progress = Arc::new(Mutex::new(0));
@@ -838,7 +865,7 @@ pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
         mpsc_sender: sender.clone(),
     };
 
-    let stages: Vec<SetupStage> = vec![
+    let mut stages: Vec<SetupStage> = vec![
         Box::new(setup_rootfs),                 // Step 1. Download, verify and extract the rootfs
         Box::new(simulate_linux_sysdata_stage), // Step 2. Simulate Linux system data
         Box::new(setup_machine_id),             // Step 3. Seed /etc/machine-id for D-Bus clients
@@ -848,11 +875,15 @@ pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
         Box::new(setup_firefox_config),        // Step 7. Setup Firefox config
         Box::new(setup_fake_bwrap), // Step 8. Replace bwrap with a no-sandbox shim (Android has no user namespaces)
         Box::new(setup_guest_mesa), // Step 9. Unpack the Turnip/Zink GPU drivers on Qualcomm devices
-        Box::new(setup_tweak_tool), // Step 10. Unpack the Lomiri Tweak Tool
-        Box::new(setup_deviceinfo), // Step 11. Describe this device to Lomiri
-        Box::new(setup_lomiri_session), // Step 12. Write androlomiri-session
-        Box::new(fix_xkb_symlink),  // Step 13. Fix xkb symlink
+        Box::new(fix_xkb_symlink),  // Step 10. Fix xkb symlink
     ];
+    if config::FLAVOR_SHELL == "lomiri" {
+        stages.push(Box::new(setup_tweak_tool)); // Unpack the Lomiri Tweak Tool
+        stages.push(Box::new(setup_deviceinfo)); // Describe this device to Lomiri
+        stages.push(Box::new(setup_lomiri_session)); // Write androlomiri-session
+    } else {
+        stages.push(Box::new(setup_phone_shell_session)); // Write phone-shell-session
+    }
 
     let handle_stage_error = |e: Box<dyn std::any::Any + Send>, sender: &Sender<SetupMessage>| {
         let error_msg = if let Some(e) = e.downcast_ref::<String>() {

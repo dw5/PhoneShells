@@ -1,0 +1,29 @@
+# Phone Shells
+
+Phosh and Plasma Mobile as ordinary Android apps, without root. A fork of [AndroLomiri](https://github.com/RaySollium99/AndroLomiri), itself a fork of [Local Desktop](https://github.com/localdesktop/localdesktop), which do all the hard work. GPL-3.0, like both of them. Not affiliated with GNOME, KDE, Purism or postmarketOS.
+
+Each app downloads Debian 13 on first start and installs its shell from Debian's packages. It isn't postmarketOS, and calls, SMS and other phone hardware don't work. You need an arm64 phone, several GB of free space and patience for the first start. Snapdragon phones get GPU acceleration; others draw in software.
+
+## What this fork adds
+
+- Two flavors, `flavors/phosh.toml` and `flavors/plasma.toml`. They install side by side.
+- `guest-tools/phone-shell-session`, which starts either shell in the app's compositor.
+- `rootfs_sha256` in a flavor: the Debian download has to match it. Upstream publishes no checksum, so there the download isn't verified.
+- `shell-lab/`, which runs the same session script on a PC: `shell-lab/run.sh phosh`. It uses headless Sway as the parent and Termux's proot, and saves screenshots in `/tmp/lab`.
+
+## Build
+
+`scripts/build-flavor.sh phosh --release` writes `dist/Phosh-<version>.apk`; `plasma` writes `dist/PlasmaMobile-<version>.apk`. See `.github/workflows/apks.yml` for the tools it needs.
+
+## CI
+
+`.github/workflows/apks.yml` tests and builds both APKs on every push to `main`, and keeps them for 14 days as artifacts of the run. Pushing a tag that matches the version in `Cargo.toml`, such as `v1.0.0`, also publishes them as a release.
+
+Releases need the repository secrets `KEYSTORE_BASE64` (the keystore, base64-encoded; key alias `phoneshells`) and `KEYSTORE_PASSWORD`. Without them, other builds use a throwaway key, and Android won't install one such build over another.
+
+## Known problems
+
+- Plasma Mobile's first start is slow: about 30 seconds on a PC under proot.
+- KWin 6.3 crashes if it starts the on-screen keyboard itself, so the session script turns the keyboard on after Plasma is up.
+- The setup and settings screens still say AndroLomiri.
+- The Debian image is downloaded from AndroLomiri's server.

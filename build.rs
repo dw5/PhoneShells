@@ -25,4 +25,9 @@ fn main() {
             .unwrap_or_else(|| panic!("{path} is missing `{key}`"));
         println!("cargo::rustc-env=FLAVOR_{}={}", key.to_uppercase(), value);
     }
+    // Optional: the phone shell to run, and the checksum the rootfs archive must have.
+    for (key, default) in [("shell", "lomiri"), ("rootfs_sha256", "")] {
+        let value = values.get(key).map_or(default, String::as_str);
+        println!("cargo::rustc-env=FLAVOR_{}={}", key.to_uppercase(), value);
+    }
 }

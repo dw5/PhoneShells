@@ -1,0 +1,122 @@
+# Tests and builds the Phosh and Plasma Mobile APKs. A tag like v1.0.0 also publishes them as a release.
+name: APKs
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'gh-pages/**', 'vscode-extension/**']
+  pull_request:
+    paths-ignore: ['**.md', 'gh-pages/**', 'vscode-extension/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        flavor: [phosh, plasma]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check the tag against Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-numpy python3-pil llvm lld libssl-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android
+          rustup default stable
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' > /dev/null || true
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o gradle.zip https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+          echo "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531  gradle.zip" | sha256sum -c
+          unzip -q gradle.zip
+          echo "$RUNNER_TEMP/gradle-8.14.3/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: Set up the NDK for xbuild
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o ndk.zip https://dl.google.com/android/repository/android-ndk-r28-linux.zip
+          echo "894f469c5192a116d21f412de27966140a530ebc  ndk.zip" | sha1sum -c
+          unzip -q ndk.zip && rm ndk.zip
+          toolchain=android-ndk-r28/toolchains/llvm/prebuilt/linux-x86_64
+          clang=$(echo "$toolchain"/lib/clang/*)
+          mkdir -p ~/.cache/x/Android.ndk
+          cp -r "$toolchain/sysroot/usr" ~/.cache/x/Android.ndk/
+          for pair in aarch64:aarch64-linux-android arm:arm-linux-androideabi x86_64:x86_64-linux-android i386:i686-linux-android; do
+            lib=~/.cache/x/Android.ndk/usr/lib/${pair#*:}
+            cp -r "$clang/lib/linux/${pair%%:*}"/* "$lib/"
+            echo 'INPUT(-lunwind)' > "$lib/libgcc.a"
+          done
+      - name: Test
+        env:
+          ANDROLOMIRI_FLAVOR: ${{ matrix.flavor }}
+        run: |
+          sh -n guest-tools/phone-shell-session
+          cargo test --lib --target-dir "$RUNNER_TEMP/test-target"
+      - name: Build the panel helper from source
+        run: aarch64-linux-gnu-gcc -shared -fPIC -Os -s -o assets/libplasma-panel-scale.so guest-tools/plasma-panel-scale.c
+      - name: Build xbuild
+        run: cargo install --path patches/xbuild/xbuild --target-dir "$RUNNER_TEMP/xbuild-target"
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          key="$RUNNER_TEMP/release-key.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$key"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo '::error::A release needs the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets.'; exit 1
+          else
+            echo '::warning::No signing secrets: using a throwaway key. These APKs cannot update other installs.'
+            KEYSTORE_PASSWORD=throwaway
+            keytool -genkeypair -keystore "$key" -alias phoneshells -keyalg RSA -keysize 2048 -validity 30 \
+              -dname CN=Throwaway -storepass "$KEYSTORE_PASSWORD"
+            echo THROWAWAY_KEY=1 >> "$GITHUB_ENV"
+          fi
+          mkdir -p target/x/release/android/gradle/app
+          cp "$key" target/x/release/android/gradle/app/release-key.jks
+      - name: Build the APK
+        env:
+          FLAVOR: ${{ matrix.flavor }}
+          SECRET_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: phoneshells
+        run: |
+          if [ -n "${THROWAWAY_KEY:-}" ]; then SECRET_PASSWORD=throwaway; fi
+          export ANDROID_KEYSTORE_PASSWORD="$SECRET_PASSWORD" ANDROID_KEY_PASSWORD="$SECRET_PASSWORD"
+          scripts/build-flavor.sh "$FLAVOR" --release
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/*.apk
+          sha256sum dist/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ matrix.flavor }}-apk
+          path: dist/*.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --dir apks
+          cd apks && mv */*.apk . && sha256sum *.apk > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" *.apk SHA256SUMS --verify-tag --title "Phone Shells $GITHUB_REF_NAME" --generate-notes

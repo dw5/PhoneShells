@@ -1,0 +1,112 @@
+#!/bin/sh
+# Starts Phosh or Plasma Mobile inside the Android app's compositor.
+#   phone-shell-session <phosh|plasma> [--no-sound] [--no-gpu]
+# Installed as /usr/local/bin/phone-shell-session. shell-lab/run.sh runs the same file on a PC.
+set -u
+self=$(readlink -f "$0")
+shell=$1; shift
+
+if [ "$shell" = inner ]; then
+    # Second half: runs inside the shell's own compositor, on the session bus.
+    shell=$1
+    [ "$shell" = plasma ] && export QT_QPA_PLATFORM=wayland QT_SCALE_FACTOR="$SHELL_SCALE"
+    for hook in /etc/androlomiri/session.d/*; do [ -x "$hook" ] && "$hook" & done
+    if [ "$shell" = phosh ]; then
+        squeekboard &
+        exec /usr/libexec/phosh
+    fi
+    # KWin 6.3 crashes when it starts the on-screen keyboard itself (--inputmethod): turn it on
+    # once Plasma is up.
+    (
+        until dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetNameOwner \
+            string:org.kde.plasmashell >/dev/null 2>&1; do sleep 1; done
+        sleep 3
+        kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/share/applications/com.github.maliit.keyboard.desktop
+        dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure
+    ) &
+    kbuildsycoca6 >/dev/null 2>&1
+    # Panels have to reserve their scaled size (see plasma-panel-scale.c).
+    panel=${PANEL_SCALE_LIB:-/usr/local/lib/androlomiri/libplasma-panel-scale.so}
+    [ -r "$panel" ] && set -- env LD_PRELOAD="$panel" || set --
+    exec "$@" plasmashell -p org.kde.plasma.mobileshell
+fi
+
+sound=1 gpu=1
+for arg in "$@"; do
+    case "$arg" in --no-sound) sound=0 ;; --no-gpu) gpu=0 ;; esac
+done
+
+# The screen, as the Android app reported it.
+ANDROLOMIRI_OUTPUT_MODE=1080x2340 ANDROLOMIRI_OUTPUT_SCALE=3
+[ -r /tmp/androlomiri-output ] && . /tmp/androlomiri-output
+export SHELL_SCALE=$ANDROLOMIRI_OUTPUT_SCALE
+mode=$ANDROLOMIRI_OUTPUT_MODE
+
+# phoc always takes the first free `wayland-N`, and nothing locks the app's own socket, so the shell
+# gets a runtime directory of its own.
+host=${WAYLAND_DISPLAY:-wayland-0}
+case "$host" in /*) ;; *) host=${XDG_RUNTIME_DIR:-/tmp}/$host ;; esac
+export XDG_RUNTIME_DIR="${SHELL_RUNTIME_DIR:-/tmp/phone-shell}"
+rm -rf "$XDG_RUNTIME_DIR"; mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
+
+export PIPEWIRE_RUNTIME_DIR=/tmp
+[ "$sound" = 1 ] && export PULSE_SERVER=unix:/tmp/pulse/native
+export SHELL="${SHELL:-/bin/bash}" XDG_SESSION_TYPE=wayland
+# Browsers cannot start their sandboxes here: Android has no user namespaces for them.
+export ELECTRON_DISABLE_SANDBOX=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+
+# GPU acceleration on Qualcomm devices (Turnip and Zink). Everything else draws with llvmpipe.
+export ANDROLOMIRI_GPU=$gpu
+[ -r /opt/androlomiri-mesa/env.sh ] && . /opt/androlomiri-mesa/env.sh
+[ "${MESA_LOADER_DRIVER_OVERRIDE:-}" = zink ] || export LIBGL_ALWAYS_SOFTWARE=1
+
+# proot only pretends to be root, so the user a program claims to be is not the one the kernel
+# reports, and D-Bus refuses Qt programs over it. Only this app can reach the bus: its socket is in
+# the app's private storage.
+bus=$XDG_RUNTIME_DIR/session-bus.conf
+cat > "$bus" <<EOF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <include>/usr/share/dbus-1/session.conf</include>
+  <listen>unix:dir=$XDG_RUNTIME_DIR</listen>
+  <auth>EXTERNAL</auth>
+  <auth>ANONYMOUS</auth>
+  <allow_anonymous/>
+</busconfig>
+EOF
+
+# The bus starts apps, and they get the environment it was started with. So it has to know the
+# shell's display (the first in the new runtime directory), and only the compositor the host's.
+export WAYLAND_DISPLAY=wayland-0
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+case "$shell" in
+phosh)
+    export XDG_CURRENT_DESKTOP=Phosh:GNOME XDG_SESSION_DESKTOP=phosh
+    export WLR_BACKENDS=wayland WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1
+    export GTK_A11Y=none NO_AT_BRIDGE=1
+    [ -n "${LIBGL_ALWAYS_SOFTWARE:-}" ] && export GSK_RENDERER=cairo
+    # The user has no password, so one swipe has to be enough to unlock. Written once, so that the
+    # user's own settings stay.
+    export GSETTINGS_BACKEND=keyfile
+    keyfile=$config/glib-2.0/settings/keyfile
+    if [ ! -e "$keyfile" ]; then
+        mkdir -p "$(dirname "$keyfile")"
+        printf '[sm/puri/phosh/lockscreen]\nrequire-unlock=false\n' > "$keyfile"
+    fi
+    printf '[core]\nxwayland=false\n\n[output:WL-1]\nmode = %s\nscale = %s\n' "$mode" "$SHELL_SCALE" > "$XDG_RUNTIME_DIR/phoc.ini"
+    exec dbus-run-session --config-file="$bus" -- env WAYLAND_DISPLAY="$host" phoc -C "$XDG_RUNTIME_DIR/phoc.ini" -E "$self inner phosh"
+    ;;
+plasma)
+    export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
+    export PLASMA_PLATFORM=phone:handset QT_QUICK_CONTROLS_MOBILE=true QT_QUICK_CONTROLS_STYLE=org.kde.breeze
+    export XDG_CONFIG_DIRS="$config/plasma-mobile:/etc/xdg" XDG_MENU_PREFIX=plasma- QT_QPA_PLATFORMTHEME=KDE
+    export KWIN_COMPOSE=Q
+    # As in startplasmamobile: full-screen apps without title bars, and the other phone defaults.
+    QT_QPA_PLATFORM=offscreen timeout 60 plasma-mobile-envmanager --apply-settings
+    export QT_QPA_PLATFORM=wayland QT_SCALE_FACTOR="$SHELL_SCALE"
+    # KWin has to stay at scale 1, like the Android app's compositor. Qt scales the windows instead.
+    exec dbus-run-session --config-file="$bus" -- env -u QT_SCALE_FACTOR -u QT_QPA_PLATFORM kwin_wayland --wayland-display "$host" \
+        --width "${mode%x*}" --height "${mode#*x}" --scale 1 --socket wayland-0 --no-lockscreen "$self inner plasma"
+    ;;
+*) echo "unknown shell: $shell" >&2; exit 2 ;;
+esac

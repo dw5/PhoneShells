@@ -49,6 +49,9 @@ pub fn divert_sysusers() -> String {
 /// `guest-tools/androlomiri-no-sandbox-entries`, run as a session hook.
 pub const NO_SANDBOX_HOOK: &str = include_str!("../../guest-tools/androlomiri-no-sandbox-entries");
 
+/// `guest-tools/phone-shell-session`: starts Phosh or Plasma Mobile (see `config::FLAVOR_SHELL`).
+pub const PHONE_SHELL_SESSION: &str = include_str!("../../guest-tools/phone-shell-session");
+pub const PHONE_SHELL_SESSION_PATH: &str = "/usr/local/bin/phone-shell-session";
 pub const SYSTEMD_STANDIN_PATH: &str = "/usr/local/lib/androlomiri/androlomiri-systemd";
 /// Where the stand-in keeps the per-app `cgroup.procs` files lomiri-app-launch reads.
 pub const APP_CGROUP_ROOT: &str = "/tmp/androlomiri/cgroup";
