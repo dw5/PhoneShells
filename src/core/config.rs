@@ -186,7 +186,6 @@ const DEBIAN_ONLY_PACKAGES: &[&str] = &[
 /// What every phone shell but Lomiri needs next to its own packages.
 const PHONE_SHELL_PACKAGES: &[&str] = &[
     "dbus-user-session",
-    "firefox",
     "pipewire",
     "pipewire-pulse",
     "pipewire-alsa",
@@ -199,6 +198,7 @@ const PHONE_SHELL_PACKAGES: &[&str] = &[
 const PHOSH_PACKAGES: &[&str] = &[
     "phosh",
     "phoc",
+    "firefox",
     "squeekboard",
     "phosh-mobile-settings",
     "gnome-settings-daemon-common",
@@ -211,6 +211,7 @@ const PHOSH_PACKAGES: &[&str] = &[
 const PLASMA_PACKAGES: &[&str] = &[
     "plasma-mobile",
     "kwin-wayland",
+    "firefox",
     "plasma-integration",
     "kde-cli-tools",
     "libkscreen-bin",
@@ -234,7 +235,12 @@ const WILD_PACKAGES: &[&str] = &[
     "wild-clock",
     "wild-photos",
     "wild-contacts",
-    "gnome-console",
+    "wild-store",
+    // Wild OS's Browser comes from its Store and expects these in the system.
+    "libqt6webenginequick6",
+    "libqt6webenginecore6-bin",
+    "qml6-module-qtwebengine",
+    "qml6-module-qtwebchannel",
     "gnome-text-editor",
     "adwaita-icon-theme",
 ];
@@ -455,7 +461,7 @@ mod tests {
     fn each_shell_has_its_own_packages() {
         assert!(packages_for("phosh").contains(&"phoc") && packages_for("phosh").contains(&"firefox"));
         assert!(packages_for("plasma").contains(&"plasma-mobile"));
-        assert!(packages_for("wild").contains(&"wild-shell"));
+        assert!(packages_for("wild").contains(&"wild-store") && !packages_for("wild").contains(&"firefox"));
         for shell in ["phosh", "plasma", "wild"] {
             assert!(!packages_for(shell).iter().any(|package| package.contains("lomiri")));
         }

@@ -1,14 +1,10 @@
 package net.sollium.androlomiri;
 
 import android.app.Activity;
-import android.app.ActivityManager;
-import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Process;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.View;
@@ -144,21 +140,10 @@ public final class SettingsActivity extends Activity {
 
     /** Ends the desktop's process, which takes its Linux processes with it, and starts it again. */
     private void restartDesktop() {
-        ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        if (manager.getRunningAppProcesses() != null) {
-            for (ActivityManager.RunningAppProcessInfo info : manager.getRunningAppProcesses()) {
-                if (info.processName.equals(getPackageName())) {
-                    Process.killProcess(info.pid);
-                }
-            }
-        }
-        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        if (launch == null) {
+        if (!RestartActivity.restart(this)) {
             Toast.makeText(this, "Open AndroLomiri to apply the changes.", Toast.LENGTH_LONG).show();
             return;
         }
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        startActivity(launch);
         finish();
     }
 

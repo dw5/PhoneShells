@@ -18,6 +18,13 @@ if [ "$shell" = inner ]; then
     if [ "$shell" = wild ]; then
         export QT_QPA_PLATFORM=wayland
         wild-keyboard &
+        # Wild OS's first-run setup, where the user chooses gestures or three buttons. Shows once.
+        (
+            until dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetNameOwner \
+                string:org.freedesktop.Notifications >/dev/null 2>&1; do sleep 1; done
+            exec wild-settings --welcome-if-needed
+        ) &
+        "${WILD_STORE_APPS:-/usr/local/lib/androlomiri/install-store-apps}" &
         exec /usr/libexec/wild-shell  # The only path wild-compositor lets control windows.
     fi
     # KWin 6.3 crashes when it starts the on-screen keyboard itself (--inputmethod): turn it on
@@ -58,7 +65,7 @@ export PIPEWIRE_RUNTIME_DIR=/tmp
 [ "$sound" = 1 ] && export PULSE_SERVER=unix:/tmp/pulse/native
 export SHELL="${SHELL:-/bin/bash}" XDG_SESSION_TYPE=wayland
 # Browsers cannot start their sandboxes here: Android has no user namespaces for them.
-export ELECTRON_DISABLE_SANDBOX=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+export ELECTRON_DISABLE_SANDBOX=1 QTWEBENGINE_DISABLE_SANDBOX=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 
 # GPU acceleration on Qualcomm devices (Turnip and Zink). Everything else draws with llvmpipe.
 export ANDROLOMIRI_GPU=$gpu

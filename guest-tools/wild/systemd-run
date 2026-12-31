@@ -1,0 +1,16 @@
+#!/bin/sh
+# There is no systemd on Android. Wild OS starts Store apps with `systemd-run --user --scope ... -- app`,
+# so just run the app. Its background services (no --scope) don't start.
+scope=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --scope) scope=1 ;;
+        --) shift; break ;;
+        -E|-p) shift ;;
+        -*) ;;
+        *) break ;;
+    esac
+    shift
+done
+[ "$scope" = 1 ] || exit 1
+exec "$@"

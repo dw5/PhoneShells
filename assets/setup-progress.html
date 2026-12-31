@@ -145,7 +145,8 @@
             this.hasError = isError;
 
             if (this.progress === 100 && !this.hasError) {
-              alert("Installation finished, please restart the app!");
+              // SetupWebView restarts the app. Long enough to read the last message.
+              setTimeout(() => { window.location.href = "androlomiri://finished"; }, 1500);
             }
 
             this.logs.unshift({

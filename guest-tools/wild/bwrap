@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+"""Stands in for bubblewrap on Android, which has no user namespaces, for Wild OS's Store apps.
+
+Runs the program WITHOUT a sandbox. bubblewrap would show it chosen folders at other paths (its own
+files as /app, its data as the home folder), so those paths are translated in its command and
+environment instead.
+"""
+import os
+import sys
+
+THREE = {"--setenv", "--chmod", "--symlink", "--file", "--bind-data", "--ro-bind-data"}
+BINDS = {"--bind", "--ro-bind", "--dev-bind", "--bind-try", "--ro-bind-try", "--dev-bind-try"}
+ONE = {"--unshare-all", "--unshare-user", "--unshare-user-try", "--unshare-pid", "--unshare-ipc", "--unshare-net",
+       "--unshare-uts", "--unshare-cgroup", "--unshare-cgroup-try", "--share-net", "--as-pid-1",
+       "--die-with-parent", "--new-session", "--clearenv", "--disable-userns", "--assert-userns-disabled"}
+
+
+def parse(args):
+    """The binds as {path inside: path outside}, the variables to set, whether to clear, the command."""
+    binds, env, clear, i = {}, {}, False, 0
+    while i < len(args) and args[i].startswith("--"):
+        flag = args[i]
+        if flag == "--":
+            i += 1
+            break
+        if flag in BINDS:
+            source, inside = args[i + 1:i + 3]
+            if os.path.exists(source) or not flag.endswith("-try"):
+                binds[inside] = source
+            i += 3
+        elif flag in THREE:
+            if flag == "--setenv":
+                env[args[i + 1]] = args[i + 2]
+            i += 3
+        elif flag in ONE:
+            clear |= flag == "--clearenv"
+            i += 1
+        else:
+            i += 2
+    return binds, env, clear, args[i:]
+
+
+def outside(path, binds):
+    """Where a path inside the sandbox really is."""
+    for inside in sorted(binds, key=len, reverse=True):
+        if path == inside or path.startswith(inside + "/"):
+            return binds[inside] + path[len(inside):]
+    return path
+
+
+def translate(value, binds):
+    for prefix in ("unix:path=", "unix:"):
+        if value.startswith(prefix + "/"):
+            return prefix + outside(value[len(prefix):], binds)
+    return ":".join(outside(p, binds) for p in value.split(":")) if value.startswith("/") else value
+
+
+def link_folders(home, data, binds):
+    """The folders the app may use (Downloads...) are next to its data, not inside it. Link them."""
+    for inside, source in binds.items():
+        if inside.startswith(home + "/") and os.path.isdir(source):
+            link = os.path.join(data, os.path.relpath(inside, home))
+            if not os.path.lexists(link):
+                os.makedirs(os.path.dirname(link), exist_ok=True)
+                os.symlink(source, link)
+
+
+def main():
+    binds, env, clear, command = parse(sys.argv[1:])
+    if not command:
+        sys.exit("bwrap: no command")
+    host = dict(os.environ)
+    home = env.get("HOME")
+    if home in binds:
+        link_folders(home, binds[home], binds)
+    display = env.get("WAYLAND_DISPLAY", "")
+    run = env.get("XDG_RUNTIME_DIR")
+    if run and display and not display.startswith("/"):
+        env["WAYLAND_DISPLAY"] = f"{run}/{display}"
+    new = {} if clear else dict(host)
+    new.update({key: translate(value, binds) for key, value in env.items()})
+    if run and "XDG_RUNTIME_DIR" in host:
+        new["XDG_RUNTIME_DIR"] = host["XDG_RUNTIME_DIR"]
+    # Set by phone-shell-session for programs that can't draw or start here without them.
+    for key, value in host.items():
+        if key.startswith(("QTWEBENGINE_", "LIBGL_", "MESA_", "GALLIUM_", "TU_", "VK_", "ZINK_", "PIPEWIRE_")):
+            new.setdefault(key, value)
+    command = [translate(command[0], binds)] + command[1:]
+    if home in binds:
+        os.chdir(binds[home])
+    try:
+        os.execvpe(command[0], command, new)
+    except OSError as error:
+        sys.exit(f"bwrap: {command[0]}: {error.strerror}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,7 @@
 package net.sollium.androlomiri;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,6 +20,9 @@ public final class SetupWebView {
     private static WebView webView;
     private static PopupWindow popup;
     private static String currentUrl;
+    /** Where the setup page goes when everything is installed. */
+    private static final String FINISHED_URL = "androlomiri://finished";
+    private static boolean finished;
 
     private SetupWebView() {}
 
@@ -32,6 +36,10 @@ public final class SetupWebView {
     }
 
     private static void showOnUiThread(final Activity activity, final String url) {
+        if (finished) {
+            restart(activity);
+            return;
+        }
         if (currentActivity == activity && webView != null && popup != null) {
             if (!url.equals(currentUrl)) {
                 currentUrl = url;
@@ -50,7 +58,22 @@ public final class SetupWebView {
 
         webView = new WebView(activity);
         webView.getSettings().setJavaScriptEnabled(true);
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            @SuppressWarnings("deprecation") // The replacement needs API 24's WebResourceRequest.
+            public boolean shouldOverrideUrlLoading(WebView view, String target) {
+                if (!FINISHED_URL.equals(target)) {
+                    return false;
+                }
+                finished = true;
+                // Android doesn't let an app in the background open anything. In that case it
+                // restarts when the user comes back, through `show`.
+                if (activity.hasWindowFocus() || (popup != null && popup.isShowing() && view.hasWindowFocus())) {
+                    restart(activity);
+                }
+                return true;
+            }
+        });
         webView.loadUrl(url);
 
         popup = new PopupWindow(
@@ -58,6 +81,11 @@ public final class SetupWebView {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
         attachPopup(activity, popup);
+    }
+
+    private static void restart(Activity activity) {
+        activity.startActivity(new Intent(activity, RestartActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private static void attachPopup(final Activity activity, final PopupWindow targetPopup) {

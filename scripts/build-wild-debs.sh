@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 commit=53baaea94e7878c29f7b165989f9da66ba758f91
 packages="wildos-mobile-branding wild-ui wild-shell wild-keyboard wild-compositor wild-screenrec
-    wild-settings wild-files wild-clock wild-photos wild-pim wild-contacts"
+    wild-settings wild-files wild-clock wild-photos wild-pim wild-contacts wild-apps wild-store"
 
 export DEBIAN_FRONTEND=noninteractive DEB_BUILD_OPTIONS="nocheck noautodbgsym parallel=$(nproc)"
 apt-get update -q

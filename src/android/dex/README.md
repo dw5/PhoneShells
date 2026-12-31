@@ -1,6 +1,6 @@
 This directory stores JVM bytecode artifacts that the on-device `cargo run` APK builder can embed without requiring a Java or Kotlin toolchain in Termux.
 
-`classes.dex` currently contains the Java classes in [`../java/net/sollium/androlomiri/`](../java/net/sollium/androlomiri/): the keyboard accessibility service, the prompt that asks before turning it on, the clipboard content provider, the setup WebView popup, and the external display presentation with its trackpad controls, the Android keyboard on the phone's screen, and the settings page in App info.
+`classes.dex` currently contains the Java classes in [`../java/net/sollium/androlomiri/`](../java/net/sollium/androlomiri/): the keyboard accessibility service, the prompt that asks before turning it on, the clipboard content provider, the setup WebView popup, and the external display presentation with its trackpad controls, the Android keyboard on the phone's screen, the settings page in App info, and the restart when the installation is finished.
 
 To regenerate it on a machine with `javac`, `d8`, and Android platform `android.jar` available:
 

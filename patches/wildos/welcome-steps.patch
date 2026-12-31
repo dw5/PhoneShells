@@ -1,0 +1,25 @@
+wild-settings: leave out the welcome's steps for a real phone. Android has the SIM, Wi-Fi, system updates,
+clock and fingerprint. No emergency call button either: this app can't make calls.
+
+diff --git a/packages/wild-settings/qml/Welcome.qml b/packages/wild-settings/qml/Welcome.qml
+index 1e04b9f..68de5f6 100644
+--- a/packages/wild-settings/qml/Welcome.qml
++++ b/packages/wild-settings/qml/Welcome.qml
+@@ -20,8 +20,7 @@ Item {
+     IniFile { id: shellConf; name: "shell" }
+ 
+     readonly property bool hasFinger: Fingerprint.available
+-    readonly property var steps: ["hello", "terms", "connect", "update", "privacy"]
+-        .concat(hasFinger ? ["finger"] : []).concat(["look", "nav", "practice", "done"])
++    readonly property var steps: ["hello", "terms", "look", "nav", "practice", "done"]
+     property int i: 0
+     property int dir: 1
+     property string sheet: ""
+@@ -318,6 +317,7 @@ Item {
+                 width: parent.width
+                 height: Theme.u(12) + Theme.u(48)
+                 Item {
++                    visible: false
+                     anchors.left: parent.left
+                     anchors.bottom: parent.bottom
+                     width: sosRow.width + Theme.u(12)

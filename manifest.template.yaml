@@ -36,6 +36,11 @@ android:
                 - android.intent.action.APPLICATION_PREFERENCES
               categories:
                 - android.intent.category.DEFAULT
+        # Restarts the app when the installation is finished.
+        - name: net.sollium.androlomiri.RestartActivity
+          process: ":settings"
+          theme: "@android:style/Theme.Translucent.NoTitleBar"
+          exported: false
       services:
         - name: net.sollium.androlomiri.KeyboardAccessibilityService
           permission: android.permission.BIND_ACCESSIBILITY_SERVICE

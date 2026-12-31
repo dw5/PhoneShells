@@ -9,9 +9,10 @@ Each app downloads Debian 13 on first start and installs its shell from Debian's
 - Three flavors: `flavors/phosh.toml`, `flavors/plasma.toml` and `flavors/wild.toml`. They install side by side.
 - `scripts/build-wild-debs.sh`, which builds Wild OS's packages from a fixed commit, with the fixes in `patches/wildos`. They are in no Debian archive, so the app carries them.
 - A fix for rotation: the desktop now gets the whole resize message.
+- The app starts the desktop by itself when the installation is finished, and doesn't ask about Alt+Tab.
 - `guest-tools/phone-shell-session`, which starts any of them in the app's compositor.
 - `rootfs_sha256` in a flavor: the Debian download has to match it. Upstream publishes no checksum, so there the download isn't verified.
-- `shell-lab/`, which runs the same session script on a PC: `shell-lab/run.sh phosh`. It uses headless Sway as the parent and Termux's proot, and saves screenshots in `/tmp/lab`.
+- `shell-lab/`, which runs the same session script on a PC: `shell-lab/run.sh phosh`. `LAB_ROOT=<dir>` runs it in a separate Debian tree, as bare as the app's. It uses headless Sway as the parent and Termux's proot, and saves screenshots in `/tmp/lab`.
 
 ## Build
 
@@ -25,7 +26,9 @@ Each build is signed with a new key, so Android won't install one build over ano
 
 ## Wild Shell
 
-This is Wild OS's look and apps, not the whole system: no disk encryption, signed updates, hardening, calls or Store. It opens unlocked, because Android already locks the phone. If you lock it yourself, the PIN is `123456`, and it protects nothing.
+This is Wild OS's look and apps, not the whole system: no disk encryption, signed updates, hardening or calls. It opens unlocked, because Android already locks the phone. If you lock it yourself, the PIN is `123456`, and it protects nothing.
+
+Browser and Terminal come from Wild OS's Store ("Get apps"), which has more. On Wild OS those apps run in a sandbox and ask before using the camera and such. Android doesn't allow that sandbox, so here **Store apps can read everything inside Wild Shell**, whatever permissions the Store lists. They can't reach outside this Android app any more than Wild Shell itself can. Apps don't receive anything in the background while closed.
 
 ## Known problems
 

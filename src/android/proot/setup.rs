@@ -852,7 +852,39 @@ fn setup_phone_shell_session(_: &SetupOptions) -> StageOutput {
             .join("no-sandbox-entries"),
         guest::NO_SANDBOX_HOOK,
     );
+    if config::FLAVOR_SHELL == "wild" {
+        // After setup_fake_bwrap, whose bwrap this replaces.
+        for (path, contents) in guest::WILD_TOOLS {
+            write_executable(&fs_root.join(path.trim_start_matches('/')), contents);
+        }
+    }
     None
+}
+
+/// Installs Wild OS's Browser and Terminal while the setup page is still there. Tried once: the
+/// session tries again if it fails, so that an unreachable Store can't keep the desktop from starting.
+fn install_wild_store_apps(options: &SetupOptions) -> StageOutput {
+    let tried = config::guest_root().join("var/lib/androlomiri/wild-store-apps-tried");
+    if tried.exists() {
+        return None;
+    }
+    let sender = options.mpsc_sender.clone();
+    let user = get_application_context().local_config.user.username;
+    Some(thread::spawn(move || {
+        let _ = fs::create_dir_all(tried.parent().expect("the marker has a parent"));
+        let _ = fs::write(&tried, "");
+        let output = GuestProcess {
+            command: format!("{} 2>&1", guest::WILD_STORE_APPS_PATH),
+            user: Some(user),
+            log: Some(Arc::new(move |it| {
+                let _ = sender.send(SetupMessage::Progress(it));
+            })),
+        }
+        .run();
+        if !output.status.success() {
+            log::warn!("Wild OS's Store apps were not all installed; the session will try again");
+        }
+    }))
 }
 
 pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
@@ -898,6 +930,9 @@ pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
         stages.push(Box::new(setup_lomiri_session)); // Write androlomiri-session
     } else {
         stages.push(Box::new(setup_phone_shell_session)); // Write phone-shell-session
+        if config::FLAVOR_SHELL == "wild" {
+            stages.push(Box::new(install_wild_store_apps));
+        }
     }
 
     let handle_stage_error = |e: Box<dyn std::any::Any + Send>, sender: &Sender<SetupMessage>| {
@@ -951,7 +986,7 @@ pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
                     *progress.lock().unwrap() = 100;
                     sender_clone
                         .send(SetupMessage::Progress(
-                            "Installation finished, please restart the app".to_string(),
+                            "Installation finished. Starting the desktop...".to_string(),
                         ))
                         .expect("Failed to send installation finished message");
                 });

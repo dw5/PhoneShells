@@ -17,10 +17,17 @@ gcc -shared -fPIC -Os -o "$out/panel.so" "$here/../guest-tools/plasma-panel-scal
 # The same proot (Termux's fork) and options as the app. Debian's proot does not translate D-Bus
 # credentials, so Plasma fails there. Build it with: git clone https://github.com/termux/proot
 # ~/termux-proot && make -C ~/termux-proot/src proot   (needs libtalloc-dev)
+# LAB_ROOT=<dir> runs in a Debian tree of its own, which has no system bus or services, like the app.
+root=${LAB_ROOT:-/}
+if [ "$root" = / ]; then
+    binds=(-b "$out/run:/run/systemd" -b "$out/wildos:/run/wildos")
+else
+    binds=(-b /dev -b /proc -b /sys -b /etc/resolv.conf -b "$out" -b "$here/.." ${LAB_BIND:+-b "$LAB_BIND"})
+fi
 proot=${PROOT:-$HOME/termux-proot/src/proot}
-env -i PATH=/usr/bin:/bin:/usr/sbin HOME="$out/home" USER=root LANG=C.UTF-8 TMPDIR=/tmp \
+env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin HOME="$out/home" USER=root LANG=C.UTF-8 TMPDIR=/tmp \
     XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$host" SHELL_RUNTIME_DIR="$out/shell" PANEL_SCALE_LIB="$out/panel.so" \
-    setsid "$proot" -r / -L --link2symlink --sysvipc --kill-on-exit --root-id -w "$out/home" -b "$out/run:/run/systemd" -b "$out/wildos:/run/wildos" \
+    setsid "$proot" -r "$root" -L --link2symlink --sysvipc --kill-on-exit --root-id -w "$out/home" "${binds[@]}" \
     "$here/../guest-tools/phone-shell-session" "$shell" --no-sound >"$out/session.log" 2>&1 &
 session=$!
 sleep "$secs"

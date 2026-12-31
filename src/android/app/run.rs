@@ -149,10 +149,14 @@ fn configure_toplevel(surface: &ToplevelSurface, width: i32, height: i32) {
 
 impl ApplicationHandler<AppUserEvent> for AndroLomiriApp {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        run_in_jvm(
-            accessibility::show_keyboard_shortcuts_prompt,
-            self.frontend.android_app.clone(),
-        );
+        // Alt+Tab is for desktops. On the phone shells, the service can still be turned on in
+        // Android's settings.
+        if config::FLAVOR_SHELL == "lomiri" {
+            run_in_jvm(
+                accessibility::show_keyboard_shortcuts_prompt,
+                self.frontend.android_app.clone(),
+            );
+        }
         match self.backend {
             AndroLomiriBackend::WebView(ref mut backend) => {
                 accessibility::set_runtime_active(false);

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Installs Wild OS's own Browser and Terminal from its Store, once. If the user removes them, they
+# stay removed. Setup runs this, and every session until both have been installed.
+done_dir=${XDG_STATE_HOME:-$HOME/.local/state}/phone-shells
+mkdir -p "$done_dir" || exit 1
+missing=
+for id in org.wildos.Browser org.wildos.Terminal; do
+    [ -e "$done_dir/$id" ] || missing="$missing $id"
+done
+[ -n "$missing" ] || exit 0
+echo "Getting the app list from Wild OS's Store..."
+timeout 120 wild-apps refresh || exit 1
+failed=0
+for id in $missing; do
+    echo "Installing $id..."
+    if timeout 600 wild-apps install "$id"; then : > "$done_dir/$id"; else failed=1; fi
+done
+exit $failed

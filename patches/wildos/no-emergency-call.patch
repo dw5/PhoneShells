@@ -1,0 +1,28 @@
+wild-shell: no emergency call buttons on the lock screen and in the power menu. This app can't make calls,
+so they would do nothing when it matters.
+
+diff --git a/packages/wild-shell/qml/LockScreen.qml b/packages/wild-shell/qml/LockScreen.qml
+index aae3bf0..02c2c05 100644
+--- a/packages/wild-shell/qml/LockScreen.qml
++++ b/packages/wild-shell/qml/LockScreen.qml
+@@ -895,6 +895,7 @@ Item {
+             anchors.bottomMargin: Theme.u(36)
+             height: Theme.u(44)
+             Text {
++                visible: false
+                 anchors.left: parent.left
+                 height: parent.height
+                 verticalAlignment: Text.AlignVCenter
+diff --git a/packages/wild-shell/qml/PowerMenu.qml b/packages/wild-shell/qml/PowerMenu.qml
+index 8ec85eb..3612c71 100644
+--- a/packages/wild-shell/qml/PowerMenu.qml
++++ b/packages/wild-shell/qml/PowerMenu.qml
+@@ -197,7 +197,7 @@ Item {
+                     { key: "restart", text: qsTr("Restart"), glyph: WUi.Icons.restart },
+                     { key: "lockdown", text: qsTr("Lockdown"), glyph: WUi.Icons.lock },
+                     { key: "sos", text: qsTr("Emergency"), glyph: WUi.Icons.warning }
+-                ].filter(t => t.key !== "lockdown" || Style.lockdownInMenu)
++                ].filter(t => t.key !== "sos" && (t.key !== "lockdown" || Style.lockdownInMenu))
+                 delegate: Item {
+                     id: row
+                     required property var modelData
