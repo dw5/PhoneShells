@@ -25,7 +25,7 @@ env -i PATH=/usr/bin:/bin:/usr/sbin HOME="$out/home" USER=root LANG=C.UTF-8 TMPD
 session=$!
 sleep "$secs"
 # Input steps, e.g. LAB_INPUT="drag 540 2200 0 -1500; wait 2; shot home.png" (see input.py)
-[ -n "${LAB_INPUT:-}" ] && (cd "$out" && WAYLAND_DISPLAY=$host timeout 40 python3 "$here/input.py" 1080 2340 "$LAB_INPUT")
+[ -n "${LAB_INPUT:-}" ] && (cd "$out" && WAYLAND_DISPLAY=$host timeout 60 python3 "$here/input.py" 1080 2340 "$LAB_INPUT")
 WAYLAND_DISPLAY=$host timeout 10 grim "$out/screen.png"
 echo "== still running"; ps -eo pid,comm,args | grep -E 'phoc|libexec/phosh|squeekboard|kwin_wayland|plasmashell|maliit' | grep -vE 'grep|proot|run\.sh|dbus-run' | cut -c1-120
 kill -TERM -- -$session 2>/dev/null; sleep 1; kill -KILL -- -$session 2>/dev/null; kill $parent 2>/dev/null

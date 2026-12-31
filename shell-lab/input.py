@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Drive a wlroots compositor with a virtual pointer: input.py WIDTH HEIGHT "drag X Y DX DY; tap X Y; key Return; wait S; shot FILE" """
+"""Drive a wlroots compositor with a virtual pointer: input.py WIDTH HEIGHT "drag X Y DX DY; tap X Y; key Return; wait S; shot FILE; rotate" """
 import os, pathlib, subprocess, sys, tempfile, time, urllib.request
 
 XML = pathlib.Path("/tmp/lab/wlr-virtual-pointer-unstable-v1.xml")
@@ -28,6 +28,10 @@ for step in filter(None, (s.split() for s in sys.argv[3].split(";"))):
     name, args = step[0], step[1:]
     if name == "wait": time.sleep(float(args[0]))
     elif name == "key": subprocess.run(["wtype", "-k", args[0]])
+    elif name == "rotate":  # Resize the parent's screen, as turning the phone does.
+        W, H = H, W
+        sock = next(pathlib.Path(os.environ["XDG_RUNTIME_DIR"]).glob("sway-ipc.*.sock"))
+        subprocess.run(["swaymsg", "-s", str(sock), f"output HEADLESS-1 resolution {W}x{H}"], check=True)
     elif name == "shot": subprocess.run(["grim", args[0]], timeout=10)
     elif name == "tap":
         move(*args); button(1); time.sleep(0.08); button(0)

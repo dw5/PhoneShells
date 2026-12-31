@@ -31,6 +31,7 @@ use smithay::{
         PointerButtonEvent,
     },
     output::{Mode, Scale},
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
 };
 use std::collections::HashSet;
 use std::os::fd::AsFd;
@@ -603,8 +604,14 @@ fn resize_desktop(backend: &mut WaylandBackend, window: Size<i32, Physical>) {
     let touch_keyboard = !get_application_context().local_config.android_keyboard;
     write_guest_output_state(size.w, size.h, guest_scale, touch_keyboard);
 
-    if let Some(surface) = get_surface(&backend.compositor.state) {
-        surface.xdg_toplevel().configure(size.w, size.h, vec![]);
+    // `send_configure` also sends the `xdg_surface.configure` that makes the client apply the size.
+    // Without it, the desktop keeps its old size when the phone is rotated.
+    for surface in backend.compositor.state.xdg_shell_state.toplevel_surfaces() {
+        surface.with_pending_state(|state| {
+            state.size.replace((size.w, size.h).into());
+            state.states.set(xdg_toplevel::State::Activated);
+        });
+        surface.send_configure();
     }
 
     backend.compositor.state.render_pending = true;
