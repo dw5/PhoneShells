@@ -1,0 +1,25 @@
+wild-ui: load the icons of apps that are not Wild OS's own. `visible` is false for everything inside
+`art`, which is hidden while its shadow is drawn, so these two images never got a source.
+
+diff --git a/packages/wild-ui/Ui/AppIcon.qml b/packages/wild-ui/Ui/AppIcon.qml
+index beff4bd..dae3b2c 100644
+--- a/packages/wild-ui/Ui/AppIcon.qml
++++ b/packages/wild-ui/Ui/AppIcon.qml
+@@ -79,7 +79,7 @@ Item {
+         Image {
+             anchors.fill: parent
+             visible: !icon.known && !icon.tiled && icon.source.toString() !== ""
+-            source: visible ? Art.tileUrl(icon.look, icon.shape, icon.tint) : ""
++            source: !icon.known && !icon.tiled && icon.source.toString() !== "" ? Art.tileUrl(icon.look, icon.shape, icon.tint) : ""
+             sourceSize: Qt.size(icon.size * 2, icon.size * 2)
+             smooth: true
+         }
+@@ -88,7 +88,7 @@ Item {
+             width: parent.width * 0.62
+             height: width
+             visible: !icon.known && !icon.tiled
+-            source: visible ? icon.source : ""
++            source: !icon.known && !icon.tiled ? icon.source : ""
+             sourceSize: Qt.size(width * 2, height * 2)
+             smooth: true
+             mipmap: true

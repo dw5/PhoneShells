@@ -1,6 +1,6 @@
 [package]
 name = "androlomiri"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 build = "build.rs"
 default-run = "build_apk"

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts Phosh or Plasma Mobile inside the Android app's compositor.
-#   phone-shell-session <phosh|plasma> [--no-sound] [--no-gpu]
+# Starts Phosh, Plasma Mobile or Wild OS's shell inside the Android app's compositor.
+#   phone-shell-session <phosh|plasma|wild> [--no-sound] [--no-gpu]
 # Installed as /usr/local/bin/phone-shell-session. shell-lab/run.sh runs the same file on a PC.
 set -u
 self=$(readlink -f "$0")
@@ -14,6 +14,11 @@ if [ "$shell" = inner ]; then
     if [ "$shell" = phosh ]; then
         squeekboard &
         exec /usr/libexec/phosh
+    fi
+    if [ "$shell" = wild ]; then
+        export QT_QPA_PLATFORM=wayland
+        wild-keyboard &
+        exec /usr/libexec/wild-shell  # The only path wild-compositor lets control windows.
     fi
     # KWin 6.3 crashes when it starts the on-screen keyboard itself (--inputmethod): turn it on
     # once Plasma is up.
@@ -95,6 +100,34 @@ phosh)
     fi
     printf '[core]\nxwayland=false\n\n[output:WL-1]\nmode = %s\nscale = %s\n' "$mode" "$SHELL_SCALE" > "$XDG_RUNTIME_DIR/phoc.ini"
     exec dbus-run-session --config-file="$bus" -- env WAYLAND_DISPLAY="$host" phoc -C "$XDG_RUNTIME_DIR/phoc.ini" -E "$self inner phosh"
+    ;;
+wild)
+    # As in Wild OS's wild-session and tools/dev-shell.sh, without gnome-session and systemd.
+    export XDG_CURRENT_DESKTOP=Wild:Phosh:GNOME XDG_SESSION_DESKTOP=wild
+    export WLR_BACKENDS=wayland WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1
+    # There is no user account for the lock screen to check. This is Wild OS's own way to run
+    # without one, with the PIN of its development images.
+    export WILD_SHELL_DEV_PIN=123456
+    # What Wild OS's environment.d files set at login. Its keyboard module keeps the keyboard off the
+    # PIN pad.
+    export QT_IM_MODULES=wildos QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+    export GSETTINGS_BACKEND=keyfile
+    keyfile=$config/glib-2.0/settings/keyfile
+    if [ ! -e "$keyfile" ]; then
+        # Android turns the screen off. Wild OS doing it too would leave the app black.
+        mkdir -p "$(dirname "$keyfile")"
+        printf '[org/gnome/desktop/session]\nidle-delay=uint32 0\n' > "$keyfile"
+    fi
+    # Android locks the phone already. This is how Wild OS opens unlocked after the disk PIN.
+    # It refuses a marker that others could have written.
+    mkdir -p /run/wildos && : > /run/wildos/start-unlocked && chmod go-w /run/wildos /run/wildos/start-unlocked
+    # For a user who locks it anyway: a PIN confirms itself once the shell knows how long it is.
+    if [ ! -e "$config/wildos/shell.conf" ]; then
+        mkdir -p "$config/wildos"
+        printf '[lock]\npinLength=6\n' > "$config/wildos/shell.conf"
+    fi
+    printf '[core]\nxwayland=false\n\n[output:WL-1]\nmode = %s\nscale = %s\n' "$mode" "$SHELL_SCALE" > "$XDG_RUNTIME_DIR/phoc.ini"
+    exec dbus-run-session --config-file="$bus" -- env WAYLAND_DISPLAY="$host" wild-compositor -C "$XDG_RUNTIME_DIR/phoc.ini" -E "$self inner wild"
     ;;
 plasma)
     export XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6

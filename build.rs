@@ -30,4 +30,14 @@ fn main() {
         let value = values.get(key).map_or(default, String::as_str);
         println!("cargo::rustc-env=FLAVOR_{}={}", key.to_uppercase(), value);
     }
+    // Optional: a tar of Debian packages to carry in the app. Empty for flavors without one.
+    let debs = values.get("debs").map_or(Vec::new(), |path| {
+        println!("cargo::rerun-if-changed={path}");
+        fs::read(path).unwrap_or_else(|error| {
+            println!("cargo::warning={path}: {error}. The app will not be able to install its desktop.");
+            Vec::new()
+        })
+    });
+    let out = std::env::var("OUT_DIR").expect("OUT_DIR is set for build scripts");
+    fs::write(format!("{out}/debs.tar"), debs).expect("Failed to write debs.tar");
 }

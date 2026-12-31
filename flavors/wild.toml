@@ -1,0 +1,14 @@
+# Wild OS Mobile's shell on Debian Trixie
+id = "wild"
+shell = "wild"
+label = "Wild Shell"
+file_name = "WildShell"
+package = "io.github.dw5.phoneshells.wild"
+distro = "Debian Trixie"
+apt_suite = "trixie"
+rootfs_url = "https://androlomiri.sollium.net/rootfs/debian-trixie-aarch64-pd-1.0.0.tar.xz"
+rootfs_sha256 = "ac35c8f71c5cf6f5aca6c5a4dd3a45a5e0e648950cc83efcf1629b77be149b7e"
+rootfs_dir = "debian-trixie-aarch64"
+icon_source = "assets/wild-icon.png"
+# Packages to put in the APK: scripts/build-wild-debs.sh makes them.
+debs = "build/wild-debs.tar"

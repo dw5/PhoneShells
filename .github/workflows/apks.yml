@@ -1,4 +1,4 @@
-# Tests and builds the Phosh and Plasma Mobile APKs. A tag like v1.0.0 also publishes them as a release.
+# tests and builds the APKs. A tag like v1.0.0 also publishes them as a release.
 name: APKs
 on:
   push:
@@ -10,17 +10,35 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: apks-${{ github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 jobs:
+  wild-debs:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build Wild OS's packages
+        run: scripts/build-wild-debs.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: wild-debs
+          path: build/wild-debs.tar
+          if-no-files-found: error
+          retention-days: 14
   build:
+    needs: wild-debs
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        flavor: [phosh, plasma]
+        flavor: [phosh, plasma, wild]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -58,6 +76,11 @@ jobs:
             cp -r "$clang/lib/linux/${pair%%:*}"/* "$lib/"
             echo 'INPUT(-lunwind)' > "$lib/libgcc.a"
           done
+      - name: Get Wild OS's packages
+        if: matrix.flavor == 'wild'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name wild-debs --dir build && test -s build/wild-debs.tar
       - name: Test
         env:
           ANDROLOMIRI_FLAVOR: ${{ matrix.flavor }}
@@ -103,6 +126,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --dir apks
+          gh run download "$GITHUB_RUN_ID" --pattern '*-apk' --dir apks
           cd apks && mv */*.apk . && sha256sum *.apk > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" *.apk SHA256SUMS --verify-tag --title "Phone Shells $GITHUB_REF_NAME" --generate-notes

@@ -1,11 +1,11 @@
 #!/bin/bash
 # Start a phone shell the way the Android app will: nested in a parent Wayland compositor, inside
 # proot, with no systemd, no logind and no GPU. Saves a screenshot and the Wayland globals it bound.
-#   shell-lab/run.sh <phosh|plasma> [seconds]     (inside the workspace container)
+#   shell-lab/run.sh <phosh|plasma|wild> [seconds]     (inside the workspace container)
 set -u
-shell=${1:?usage: $0 <phosh|plasma> [seconds]}; secs=${2:-30}
+shell=${1:?usage: $0 <phosh|plasma|wild> [seconds]}; secs=${2:-30}
 here=$(cd "$(dirname "$0")" && pwd)
-out=/tmp/lab/${LAB_NAME:-$shell}; rm -rf "$out"; mkdir -p "$out/run" "$out/home"; chmod 700 "$out/run"
+out=/tmp/lab/${LAB_NAME:-$shell}; rm -rf "$out"; mkdir -p "$out/run" "$out/home" "$out/wildos"; chmod 700 "$out/run"
 export XDG_RUNTIME_DIR=$out/run
 # Sway, not headless Weston: the app's compositor has a wl_seat, and Weston's headless one has none.
 printf "output HEADLESS-1 resolution 1080x2340 position 0 0\ndefault_border none\nseat * hide_cursor 1\n" > "$out/sway.conf"
@@ -20,14 +20,14 @@ gcc -shared -fPIC -Os -o "$out/panel.so" "$here/../guest-tools/plasma-panel-scal
 proot=${PROOT:-$HOME/termux-proot/src/proot}
 env -i PATH=/usr/bin:/bin:/usr/sbin HOME="$out/home" USER=root LANG=C.UTF-8 TMPDIR=/tmp \
     XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$host" SHELL_RUNTIME_DIR="$out/shell" PANEL_SCALE_LIB="$out/panel.so" \
-    setsid "$proot" -r / -L --link2symlink --sysvipc --kill-on-exit --root-id -w "$out/home" -b "$out/run:/run/systemd" \
+    setsid "$proot" -r / -L --link2symlink --sysvipc --kill-on-exit --root-id -w "$out/home" -b "$out/run:/run/systemd" -b "$out/wildos:/run/wildos" \
     "$here/../guest-tools/phone-shell-session" "$shell" --no-sound >"$out/session.log" 2>&1 &
 session=$!
 sleep "$secs"
 # Input steps, e.g. LAB_INPUT="drag 540 2200 0 -1500; wait 2; shot home.png" (see input.py)
 [ -n "${LAB_INPUT:-}" ] && (cd "$out" && WAYLAND_DISPLAY=$host timeout 60 python3 "$here/input.py" 1080 2340 "$LAB_INPUT")
 WAYLAND_DISPLAY=$host timeout 10 grim "$out/screen.png"
-echo "== still running"; ps -eo pid,comm,args | grep -E 'phoc|libexec/phosh|squeekboard|kwin_wayland|plasmashell|maliit' | grep -vE 'grep|proot|run\.sh|dbus-run' | cut -c1-120
+echo "== still running"; ps -eo pid,comm,args | grep -E 'phoc|libexec/phosh|wild-|squeekboard|kwin_wayland|plasmashell|maliit' | grep -vE 'grep|proot|run\.sh|dbus-run' | cut -c1-120
 kill -TERM -- -$session 2>/dev/null; sleep 1; kill -KILL -- -$session 2>/dev/null; kill $parent 2>/dev/null
 echo "== files"; ls -l "$out"/screen.png "$out"/*.log
 echo "== log"; grep -vE '^\s*$|^\[.*(wl_|xdg_)' "$out/session.log" | tail -"${LINES_SHOWN:-30}" | cut -c1-220

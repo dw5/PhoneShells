@@ -224,6 +224,25 @@ const PLASMA_PACKAGES: &[&str] = &[
     "qml6-module-org-kde-kirigamiaddons-formcard",
 ];
 
+/// Wild OS Mobile's own packages. They are in no archive: the app carries them (`BUNDLED_DEBS`).
+const WILD_PACKAGES: &[&str] = &[
+    "wild-shell",
+    "wild-compositor",
+    "wild-keyboard",
+    "wild-settings",
+    "wild-files",
+    "wild-clock",
+    "wild-photos",
+    "wild-contacts",
+    "gnome-console",
+    "gnome-text-editor",
+    "adwaita-icon-theme",
+];
+
+/// A tar of `.deb` files, from the flavor's `debs` key. Empty for most flavors.
+pub const BUNDLED_DEBS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/debs.tar"));
+pub const BUNDLED_DEBS_DIR: &str = "/var/cache/phone-shells";
+
 fn desktop_packages() -> Vec<&'static str> {
     packages_for(FLAVOR_SHELL)
 }
@@ -232,6 +251,7 @@ fn packages_for(shell: &str) -> Vec<&'static str> {
     match shell {
         "phosh" => return [PHOSH_PACKAGES, PHONE_SHELL_PACKAGES].concat(),
         "plasma" => return [PLASMA_PACKAGES, PHONE_SHELL_PACKAGES].concat(),
+        "wild" => return [WILD_PACKAGES, PHONE_SHELL_PACKAGES].concat(),
         _ => {}
     }
     let mut packages = DESKTOP_PACKAGES.to_vec();
@@ -258,10 +278,13 @@ fn default_check() -> String {
 }
 
 fn default_install() -> String {
+    // apt takes the names below from these files, and only their dependencies from Debian.
+    let bundled = if FLAVOR_SHELL == "wild" { format!("{BUNDLED_DEBS_DIR}/*.deb ") } else { String::new() };
     format!(
         "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y install python3 && {} && \
-         DEBIAN_FRONTEND=noninteractive stdbuf -oL apt-get -y install {} && /usr/bin/python3 {}",
+         DEBIAN_FRONTEND=noninteractive stdbuf -oL apt-get -y install {}{} && /usr/bin/python3 {}",
         crate::core::guest::divert_sysusers(),
+        bundled,
         desktop_packages().join(" "),
         crate::core::guest::INSTALL_RECOMMENDS_PATH,
     )
@@ -432,7 +455,8 @@ mod tests {
     fn each_shell_has_its_own_packages() {
         assert!(packages_for("phosh").contains(&"phoc") && packages_for("phosh").contains(&"firefox"));
         assert!(packages_for("plasma").contains(&"plasma-mobile"));
-        for shell in ["phosh", "plasma"] {
+        assert!(packages_for("wild").contains(&"wild-shell"));
+        for shell in ["phosh", "plasma", "wild"] {
             assert!(!packages_for(shell).iter().any(|package| package.contains("lomiri")));
         }
         assert!(packages_for("lomiri").contains(&"lomiri-desktop-session"));

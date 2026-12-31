@@ -1,4 +1,4 @@
-> This is Phone Shells, a fork of AndroLomiri that runs Phosh and Plasma Mobile. See [PHONESHELLS.md](PHONESHELLS.md). The rest of this page is AndroLomiri's own README.
+> This is Phone Shells, a fork of AndroLomiri that runs Phosh, Plasma Mobile and Wild OS's shell. See [PHONESHELLS.md](PHONESHELLS.md). The rest of this page is AndroLomiri's own README.
 
 <p align="center">
   <a align="center" href="https://androlomiri.sollium.net">

@@ -594,6 +594,20 @@ fn prepare_apt(_: &SetupOptions) -> StageOutput {
     }))
 }
 
+/// Unpacks the Debian packages the app carries, for `install_dependencies` to install.
+fn unpack_bundled_debs(_: &SetupOptions) -> StageOutput {
+    let dir = config::guest_root().join(config::BUNDLED_DEBS_DIR.trim_start_matches('/'));
+    if config::BUNDLED_DEBS.is_empty() || dir.join(".done").exists() {
+        return None;
+    }
+    fs::create_dir_all(&dir).expect("Failed to create the folder for bundled packages");
+    Archive::new(config::BUNDLED_DEBS)
+        .unpack(&dir)
+        .expect("Failed to unpack the bundled packages");
+    let _ = fs::write(dir.join(".done"), "");
+    None
+}
+
 fn install_dependencies(options: &SetupOptions) -> StageOutput {
     let SetupOptions {
         mpsc_sender,
@@ -870,6 +884,7 @@ pub fn setup(android_app: AndroidApp) -> AndroLomiriBackend {
         Box::new(simulate_linux_sysdata_stage), // Step 2. Simulate Linux system data
         Box::new(setup_machine_id),             // Step 3. Seed /etc/machine-id for D-Bus clients
         Box::new(prepare_apt), // Step 4. Make apt work in proot and add Mozilla's Firefox repo
+        Box::new(unpack_bundled_debs),
         Box::new(install_dependencies), // Step 5. Install Lomiri, Firefox and PipeWire
         Box::new(setup_pipewire_package_lock), // Step 6. Hold guest PipeWire packages for the Android-side PipeWire
         Box::new(setup_firefox_config),        // Step 7. Setup Firefox config
